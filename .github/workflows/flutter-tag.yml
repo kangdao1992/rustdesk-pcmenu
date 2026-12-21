@@ -11,6 +11,9 @@ on:
 
 jobs:
   run-flutter-tag-build:
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/flutter-build.yml
     secrets: inherit
     with:
