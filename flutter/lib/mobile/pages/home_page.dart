@@ -8,6 +8,77 @@ import '../../common/widgets/chat_page.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
 import 'connection_page.dart';
+import 'dart:io';
+import 'dart:async';
+import 'package:flutter/services.dart';
+
+/// 康导定制: 一键开机按钮 (调用 NAS 上 miio-switch 服务)
+class PcPowerButton extends StatefulWidget {
+  const PcPowerButton({super.key});
+  @override
+  State<PcPowerButton> createState() => _PcPowerButtonState();
+}
+
+class _PcPowerButtonState extends State<PcPowerButton> {
+  bool _busy = false;
+
+  Future<void> _powerOn() async {
+    if (_busy) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('开机'),
+        content: const Text('确定要打开电脑电源吗？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确定')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    setState(() => _busy = true);
+    try {
+      final uri = Uri.parse('http://dkgzs.ddns.net:19999/set?on=1&key=yf2kN7hLJPbmuddlIq59tqHTEJocI3Dt');
+      final client = HttpClient();
+      client.connectionTimeout = const Duration(seconds: 10);
+      final req = await client.getUrl(uri);
+      final resp = await req.close();
+      await resp.drain<void>();
+      client.close();
+      if (resp.statusCode == 200) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('已发送开机指令')));
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('开机失败: HTTP ${resp.statusCode}')));
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('开机失败: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FloatingActionButton(
+      heroTag: 'pc_power_fab',
+      tooltip: '电脑开机',
+      backgroundColor: MyTheme.accent,
+      onPressed: _busy ? null : _powerOn,
+      child: _busy
+          ? const CircularProgressIndicator(color: Colors.white)
+          : const Icon(Icons.power_settings_new, color: Colors.white),
+    );
+  }
+}
 
 abstract class PageShape extends Widget {
   final String title = "";
@@ -102,6 +173,8 @@ class HomePageState extends State<HomePage> {
               }
             }),
           ),
+          floatingActionButton: const PcPowerButton(),
+          floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           body: _pages.elementAt(_selectedIndex),
         ));
   }
