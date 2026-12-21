@@ -25,6 +25,93 @@ import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 
+/// 康导定制: 一键开机按钮 (调用 NAS 上 miio-switch 服务)
+class PcPowerButton extends StatefulWidget {
+  const PcPowerButton({super.key});
+  @override
+  State<PcPowerButton> createState() => _PcPowerButtonState();
+}
+
+class _PcPowerButtonState extends State<PcPowerButton> {
+  bool _busy = false;
+  bool _hover = false;
+
+  Future<void> _powerOn() async {
+    if (_busy) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('开机'),
+        content: const Text('确定要打开电脑电源吗？'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('确定')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    setState(() => _busy = true);
+    try {
+      final uri = Uri.parse(
+          'http://dkgzs.ddns.net:19999/set?on=1&key=yf2kN7hLJPbmuddlIq59tqHTEJocI3Dt');
+      final client = HttpClient();
+      client.connectionTimeout = const Duration(seconds: 10);
+      final req = await client.getUrl(uri);
+      final resp = await req.close();
+      await resp.drain<void>();
+      client.close();
+      if (mounted) {
+        if (resp.statusCode == 200) {
+          showToast('已发送开机指令');
+        } else {
+          showToast('开机失败: HTTP ${resp.statusCode}');
+        }
+      }
+    } catch (e) {
+      if (mounted) showToast('开机失败: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: _busy ? null : _powerOn,
+      onHover: (v) => setState(() => _hover = v),
+      borderRadius: BorderRadius.circular(5),
+      child: Container(
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: _hover ? MyTheme.accent : MyTheme.button,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _busy
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.power_settings_new,
+                    size: 16, color: Colors.white),
+            const SizedBox(width: 6),
+            const Text('电脑开机',
+                style: TextStyle(fontSize: 12.5, color: Colors.white)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
 
@@ -92,6 +179,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
+      if (!isOutgoingOnly)
+        Padding(
+          padding: const EdgeInsets.only(left: 20.0, right: 11, bottom: 13),
+          child: const PcPowerButton(),
+        ),
       FutureBuilder<Widget>(
         future: Future.value(
             Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
